@@ -23,6 +23,9 @@ Beispiele:
   python3 tageslaenge.py --lat 46.948 --lon 7.447 --tz UTC -o bern_utc.svg
 
 Programm: Claude.ai (Anthropic), Prompt: F. Meier
+
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 F. Meier – Lizenztext siehe Datei LICENSE
 """
 
 import argparse
