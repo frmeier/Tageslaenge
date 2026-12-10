@@ -56,8 +56,8 @@ from matplotlib.patches import Patch  # noqa: E402
 import matplotlib.patheffects as pe  # noqa: E402
 from matplotlib.transforms import blended_transform_factory  # noqa: E402
 
-VERSION = "1.0"
-AUTOR = "Programm: Claude.ai (Anthropic) · Prompt: F. Meier (https://github.com/frmeier/Tageslaenge)"
+VERSION = "1.1.1"
+AUTOR = "Programm: Claude.ai (Anthropic) · Prompt: F. Meier"
 
 # --------------------------------------------------------------------------
 # Darstellung
@@ -549,6 +549,37 @@ def hhmm(stunden):
     return f"{m // 60}:{m % 60:02d}"
 
 
+def extrema(werte, offset, fenster=12):
+    """Echte Wendepunkte einer Tageskurve (Jahr zyklisch betrachtet).
+
+    Ein Tag gilt als Maximum bzw. Minimum, wenn er im Fenster ±fenster Tage der
+    grösste bzw. kleinste Wert ist und das Fenster keine Lücke enthält
+    (Sommerzeit-Sprung, fehlender Wert, Mitternachtsübergang).
+    Rückgabe: Liste von (Index, 'max'/'min').
+    """
+    y = np.asarray(werte, dtype=float)
+    n = len(y)
+    # Bruch zwischen Tag i-1 und i (zyklisch)
+    bruch = np.zeros(n, dtype=bool)
+    for i in range(n):
+        j = i - 1
+        bruch[i] = (offset[i] != offset[j] or np.isnan(y[i]) or np.isnan(y[j])
+                    or abs(y[i] - y[j]) > 2.0)
+    res = []
+    for i in range(n):
+        if np.isnan(y[i]):
+            continue
+        idx = [(i + k) % n for k in range(-fenster, fenster + 1)]
+        if any(bruch[(i + k) % n] for k in range(-fenster + 1, fenster + 1)):
+            continue
+        w = y[idx]
+        if y[i] == w.max() and np.argmax(w) == fenster:
+            res.append((i, "max"))
+        elif y[i] == w.min() and np.argmin(w) == fenster:
+            res.append((i, "min"))
+    return res
+
+
 def zeichne(daten, args, ort_name, lat, lon, tzname, tz, datei):
     plt.rcParams.update({"font.family": "DejaVu Sans", "pdf.fonttype": 42,
                          "svg.fonttype": "none"})
@@ -590,15 +621,17 @@ def zeichne(daten, args, ort_name, lat, lon, tzname, tz, datei):
             else:
                 ax.axvline(i, color="#555555", lw=0.35, alpha=0.7, zorder=1)
 
+    senkrecht = []   # senkrechte Beschriftungen (für Kollisionsprüfung)
+
     # Sommerzeit-Umstellungen
     for i, d, beginn, delta in daten["umstellungen"]:
         ax.axvline(i, color="#b00000", lw=0.9, ls=(0, (4, 2)), zorder=3)
         text = (f"Beginn Sommerzeit {d.day}.{d.month}." if beginn
                 else f"Ende Sommerzeit {d.day}.{d.month}.")
         text += f" ({delta:+.0f} h)"
-        ax.text(i + 1.2, 23.85, text, rotation=90, va="top", ha="left", fontsize=6.5,
+        senkrecht.append(ax.text(i + 1.2, 23.85, text, rotation=90, va="top", ha="left", fontsize=6.5,
                 color="#b00000", zorder=6,
-                bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8))
+                bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8)))
 
     # Tagundnachtgleichen / Sonnenwenden
     for ziel, name, lok, x in daten["jahrpunkte"]:
@@ -607,9 +640,9 @@ def zeichne(daten, args, ort_name, lat, lon, tzname, tz, datei):
         idx = min(int(x), n - 1)
         if ziel in (90, 270):
             txt += f" · Tageslänge {hhmm(dauer_sonne[idx])}"
-        ax.text(x + 1.2, 0.15, txt, rotation=90, va="bottom", ha="left", fontsize=6.5,
+        senkrecht.append(ax.text(x + 1.2, 0.15, txt, rotation=90, va="bottom", ha="left", fontsize=6.5,
                 color="#4a2a00", zorder=6,
-                bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8))
+                bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8)))
 
     # Kurven
     stil = {H_SONNE: dict(color="#c03000", lw=1.8, ls="-"),
@@ -623,6 +656,41 @@ def zeichne(daten, args, ort_name, lat, lon, tzname, tz, datei):
         for werte in (auf, unter):
             x, y = kurve_mit_luecken(werte, off)
             ax.plot(x, y, zorder=4, solid_capstyle="butt", **stil[h])
+    # Extrema von Sonnenauf- und -untergang, Beschriftung jeweils im Tagbereich
+    renderer = fig.canvas.get_renderer()
+    ax_box = ax.get_window_extent(renderer)
+    abstand = 1.0 * MM * fig.dpi          # 1 mm Mindestabstand zum Rahmen in Pixeln
+    hindernisse = [t.get_window_extent(renderer) for t in senkrecht]
+    auf, unter, _ = daten["ereignisse"][H_SONNE]
+    for werte, richtung in ((auf, +1), (unter, -1)):
+        for i, _art in extrema(werte, off):
+            d = tage[i]
+            x0, y0 = i + 0.5, werte[i]
+            ax.plot(x0, y0, "o", ms=4.5, color=stil[H_SONNE]["color"],
+                    mec="white", mew=0.6, zorder=5)
+            t = ax.text(x0, y0 + richtung * 0.3, f"{d.day}.{d.month}. {hhmm(y0)}",
+                        va="bottom" if richtung > 0 else "top", fontsize=6.5,
+                        color="#8a2000", zorder=6)
+            # zentriert, sonst links bzw. rechts vom Punkt – erste Lage ohne Überlappung
+            for ha, dx in (("center", 0.0), ("right", 1.5), ("left", -1.5)):
+                t.set_ha(ha)
+                t.set_x(x0 + dx)
+                bb = t.get_window_extent(renderer)
+                innen = bb.x0 >= ax_box.x0 + abstand and bb.x1 <= ax_box.x1 - abstand
+                if innen and not any(bb.overlaps(h) for h in hindernisse):
+                    break
+            else:  # nichts passt: zentriert lassen und unten nach innen schieben
+                t.set_ha("center")
+                t.set_x(x0)
+            # Mindestabstand zum Rahmen sicherstellen (Pixel → Tage umrechnen)
+            bb = t.get_window_extent(renderer)
+            px_pro_tag = ax_box.width / n
+            if bb.x0 < ax_box.x0 + abstand:
+                t.set_x(t.get_position()[0] + (ax_box.x0 + abstand - bb.x0) / px_pro_tag)
+            elif bb.x1 > ax_box.x1 - abstand:
+                t.set_x(t.get_position()[0] - (bb.x1 - ax_box.x1 + abstand) / px_pro_tag)
+            hindernisse.append(t.get_window_extent(renderer))
+
     x, y = kurve_mit_luecken(daten["mittag"], off)
     ax.plot(x, y, color="#e07b00", lw=1.0, ls=(0, (8, 2, 2, 2)), zorder=4)
 
