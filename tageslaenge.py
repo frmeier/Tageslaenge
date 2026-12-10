@@ -57,7 +57,7 @@ import matplotlib.patheffects as pe  # noqa: E402
 from matplotlib.transforms import blended_transform_factory  # noqa: E402
 
 VERSION = "1.1.1"
-AUTOR = "Programm: Claude.ai (Anthropic) · Prompt: F. Meier"
+AUTOR = "Programm: Claude.ai (Anthropic) · Prompt: F. Meier (https://github.com/frmeier/Tageslaenge/)"
 
 # --------------------------------------------------------------------------
 # Darstellung
