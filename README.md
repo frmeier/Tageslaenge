@@ -4,6 +4,16 @@ Ein Jahresdiagramm der Tageslänge auf einer A4-Seite im Querformat: Sonnenauf- 
 
 Programm: Claude.ai (Anthropic), Prompt: F. Meier
 
+## Beispiele
+
+**Bern 2027** (`--ort Bern --jahr 2027`):
+
+![Tageslänge Bern 2027](beispiele/beispiel_bern.png)
+
+**Tromsø 2027** mit Mitternachtssonne und Polarnacht (`--ort Tromsø --jahr 2027 --tz ort`):
+
+![Tageslänge Tromsø 2027](beispiele/beispiel_tromsoe.png)
+
 ## Inhalt der Grafik
 
 | Element | Darstellung |
@@ -31,14 +41,10 @@ Der Seitenrand beträgt 8 mm und ist damit druckersicher. Zum Drucken «Skaliere
 Benötigt wird Python 3.9 oder neuer und matplotlib (numpy wird automatisch mitinstalliert):
 
 ```
-pip3 install matplotlib
+pip3 install -r requirements.txt
 ```
 
-Unter Windows zusätzlich:
-
-```
-pip install tzdata tzlocal
-```
+Unter Windows installiert die `requirements.txt` zusätzlich `tzdata` (Zeitzonen-Datenbank) und `tzlocal` (Erkennung der Systemzeitzone).
 
 ## Aufruf
 
